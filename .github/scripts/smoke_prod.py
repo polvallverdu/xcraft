@@ -205,6 +205,11 @@ def install_forge_merged(mc, root, java):
     return [java, "-Xmx2G", "-Dxcraft.debug=true", "-jar", "minecraft_server.jar", "nogui"]
 
 
+# Forge builds to test instead of the latest, where the latest is broken on its own
+# 26.2-65.1.7: Forge itself loads a client class on a dedicated server (BootstrapMethodError, invalid dist)
+FORGE_PINNED = {"26.2": "65.1.5"}
+
+
 def install_forge_like(mc, root, java, loader):
     if loader == "neoforge":
         p = mc.split(".")
@@ -216,7 +221,7 @@ def install_forge_like(mc, root, java, loader):
         args_glob = f"libraries/net/neoforged/neoforge/{version}/unix_args.txt"
     else:
         promos = json.loads(get("https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"))["promos"]
-        fv = promos.get(f"{mc}-recommended") or promos[f"{mc}-latest"]
+        fv = FORGE_PINNED.get(mc) or promos.get(f"{mc}-recommended") or promos[f"{mc}-latest"]
         # Old builds carry a branch suffix in their Maven version (1.7.10-10.13.4.1614-1.7.10, -mc172, ...)
         meta = get("https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml").decode()
         versions = re.findall(r"<version>([^<]+)</version>", meta)
