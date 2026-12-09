@@ -25,6 +25,7 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.inventory.EquipmentSlotType;
 import net.minecraft.tileentity.AbstractFurnaceTileEntity;
 import net.minecraft.util.IIntArray;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import java.lang.reflect.Field;
 import net.minecraft.item.Items;
@@ -88,19 +89,27 @@ public class Events {
 	//?}
 
 	//? if >=1.14 {
-	/*/^*
+	/*/^* The block a player just broke below x1, and how many of each drop onBlockDrop still takes off vanilla's. ^/
+	private World brokenWorld;
+	private BlockPos brokenPos;
+	private long brokenTime;
+	private final List<ItemStack> brokenFewer = new ArrayList<>();
+
+	/^*
 	 * Ore drops and per-block multipliers. Forge stopped firing HarvestDropsEvent in 1.14, so when a player breaks
-	 * a multiplied block the extra (multiplier - 1) copies are rolled from its drops and spawned next to vanilla's.
+	 * a multiplied block its drops are rolled here as well: above x1 the copies beyond the multiplied total are
+	 * spawned next to vanilla's, below x1 the missing ones are taken off vanilla's as they spawn (onBlockDrop).
 	 ^/
 	@SubscribeEvent(priority = EventPriority.LOWEST)
 	public void onBreak(BlockEvent.BreakEvent event) {
+		brokenFewer.clear();
 		PlayerEntity player = event.getPlayer();
 		BlockState state = event.getState();
 		BlockPos pos = event.getPos();
 		String id = blockId(state.getBlock());
 		boolean ore = id.endsWith("_ore");
-		int multiplier = Config.blockMultiplier(ore, id);
-		if (multiplier <= 1 || event.isCanceled() || player == null || player.isCreative()
+		double multiplier = Config.blockMultiplier(ore, id);
+		if (multiplier == 1 || event.isCanceled() || player == null || player.isCreative()
 			|| !(event.getWorld() instanceof ServerWorld)) return;
 		ServerWorld world = (ServerWorld) event.getWorld();
 		ItemStack tool = player.getHeldItemMainhand();
@@ -108,16 +117,55 @@ public class Events {
 			|| EnchantmentHelper.getEnchantmentLevel(Enchantments.SILK_TOUCH, tool) > 0) return;
 		Item blockItem = state.getBlock().asItem();
 		TileEntity tile = world.getTileEntity(pos);
+		List<ItemStack> fewer = new ArrayList<>();
 		for (ItemStack stack : drops(state, world, pos, tile, player, tool)) {
 			// An ore block itself (e.g. iron ore before 1.17) is never multiplied
 			if (stack.isEmpty() || (ore && stack.getItem() == blockItem)) continue;
-			Xcraft.debug("ore x" + multiplier + ": " + stack.getCount());
-			for (int part : Xcraft.split(stack.getCount(), multiplier - 1, stack.getMaxStackSize())) {
+			long total = Config.scale(stack.getCount(), multiplier);
+			Xcraft.debug("ore x" + Config.format(multiplier) + ": " + stack.getCount() + " -> " + total);
+			if (total < stack.getCount()) {
+				ItemStack missing = stack.copy();
+				missing.setCount((int) (stack.getCount() - total));
+				fewer.add(missing);
+				continue;
+			}
+			for (int part : Xcraft.split(total - stack.getCount(), stack.getMaxStackSize())) {
 				ItemStack copy = stack.copy();
 				copy.setCount(part);
 				Block.spawnAsEntity(world, pos, copy);
 			}
 		}
+		if (fewer.isEmpty()) return;
+		brokenWorld = world;
+		brokenPos = pos.toImmutable();
+		brokenTime = world.getGameTime();
+		brokenFewer.addAll(fewer);
+	}
+
+	/^* Below x1: vanilla spawns the broken block's drops inside it right after BreakEvent; take onBreak's share off. ^/
+	@SubscribeEvent(priority = EventPriority.HIGH)
+	public void onBlockDrop(EntityJoinWorldEvent event) {
+		if (brokenFewer.isEmpty() || !(event.getEntity() instanceof ItemEntity)) return;
+		if (event.getWorld() != brokenWorld || brokenWorld.getGameTime() != brokenTime) {
+			brokenFewer.clear();
+			return;
+		}
+		ItemEntity drop = (ItemEntity) event.getEntity();
+		// Vanilla spawns them within the block's space (the item's box stays clear of its neighbours')
+		if (!new AxisAlignedBB(brokenPos).intersects(drop.getBoundingBox())) return;
+		ItemStack stack = drop.getItem();
+		for (int i = 0; i < brokenFewer.size() && !stack.isEmpty(); i++) {
+			ItemStack missing = brokenFewer.get(i);
+			if (missing.getItem() != stack.getItem()) continue;
+			int take = Math.min(missing.getCount(), stack.getCount());
+			missing.shrink(take);
+			if (missing.isEmpty()) brokenFewer.remove(i--);
+			stack = stack.copy();
+			stack.shrink(take);
+		}
+		if (stack == drop.getItem()) return;
+		if (stack.isEmpty()) event.setCanceled(true);
+		else drop.setItem(stack);
 	}
 	*///?} else {
 	/**
@@ -129,8 +177,8 @@ public class Events {
 		Block block = event.getState().getBlock();
 		String id = blockId(block);
 		boolean ore = id.endsWith("_ore");
-		int multiplier = Config.blockMultiplier(ore, id);
-		if (multiplier <= 1 || event.getHarvester() == null || event.isSilkTouching()) return;
+		double multiplier = Config.blockMultiplier(ore, id);
+		if (multiplier == 1 || event.getHarvester() == null || event.isSilkTouching()) return;
 		Item blockItem = block.asItem();
 		List<ItemStack> drops = event.getDrops();
 		List<ItemStack> out = new ArrayList<>();
@@ -140,7 +188,7 @@ public class Events {
 				out.add(stack);
 				continue;
 			}
-			Xcraft.debug("ore x" + multiplier + ": " + stack.getCount());
+			Xcraft.debug("ore x" + Config.format(multiplier) + ": " + stack.getCount());
 			for (int part : Xcraft.split(stack.getCount(), multiplier, stack.getMaxStackSize())) {
 				ItemStack copy = stack.copy();
 				copy.setCount(part);
@@ -158,28 +206,35 @@ public class Events {
 		//? if >=1.14 {
 		/*LivingEntity entity = event.getEntityLiving();
 		if (entity instanceof PlayerEntity) return;
-		int multiplier = Config.mobMultiplier(String.valueOf(entity.getType().getRegistryName()), entity instanceof IMob);
-		if (multiplier <= 1) return;
+		double multiplier = Config.mobMultiplier(String.valueOf(entity.getType().getRegistryName()), entity instanceof IMob);
+		if (multiplier == 1) return;
 		Collection<ItemEntity> drops = event.getDrops();
 		List<ItemStack> equipment = new ArrayList<>();
 		for (EquipmentSlotType slot : EquipmentSlotType.values()) equipment.add(entity.getItemStackFromSlot(slot));
 		List<ItemEntity> extra = new ArrayList<>();
+		List<ItemEntity> removed = new ArrayList<>();
 		for (ItemEntity drop : drops) {
 		*///?} else {
 		EntityLivingBase entity = event.getEntityLiving();
 		if (entity instanceof EntityPlayer) return;
-		int multiplier = Config.mobMultiplier(String.valueOf(entity.getType().getRegistryName()), entity instanceof IMob);
-		if (multiplier <= 1) return;
+		double multiplier = Config.mobMultiplier(String.valueOf(entity.getType().getRegistryName()), entity instanceof IMob);
+		if (multiplier == 1) return;
 		Collection<EntityItem> drops = event.getDrops();
 		List<ItemStack> equipment = new ArrayList<>();
 		for (EntityEquipmentSlot slot : EntityEquipmentSlot.values()) equipment.add(entity.getItemStackFromSlot(slot));
 		List<EntityItem> extra = new ArrayList<>();
+		List<EntityItem> removed = new ArrayList<>();
 		for (EntityItem drop : drops) {
 		//?}
 			ItemStack stack = drop.getItem();
 			if (stack.isEmpty() || containsSame(equipment, stack)) continue;
-			int[] parts = Xcraft.split(stack.getCount(), multiplier, stack.getMaxStackSize());
-			Xcraft.debug("mob loot x" + multiplier + ": " + stack.getCount() + " -> " + stack.getCount() * multiplier);
+			long total = Config.scale(stack.getCount(), multiplier);
+			int[] parts = Xcraft.split(total, stack.getMaxStackSize());
+			Xcraft.debug("mob loot x" + Config.format(multiplier) + ": " + stack.getCount() + " -> " + total);
+			if (parts.length == 0) {
+				removed.add(drop);
+				continue;
+			}
 			ItemStack first = stack.copy();
 			first.setCount(parts[0]);
 			drop.setItem(first);
@@ -197,6 +252,7 @@ public class Events {
 				extra.add(item);
 			}
 		}
+		drops.removeAll(removed);
 		drops.addAll(extra);
 	}
 
@@ -224,7 +280,7 @@ public class Events {
 	@SubscribeEvent(priority = EventPriority.LOW)
 	public void onPickupXp(PlayerPickupXpEvent event) {
 	//?}
-		if (Config.xp() <= 1) return;
+		if (Config.xp() == 1) return;
 		event.getOrb().xpValue = Xcraft.multiplyXp(event.getOrb().xpValue);
 	}
 
@@ -234,7 +290,10 @@ public class Events {
 		World world = event.world;
 		if (event.phase != TickEvent.Phase.END || world.isRemote) return;
 		if (Xcraft.DEBUG) ServerThread.tick();
-		if (Config.furnace() <= 1) return;
+		//? if >=1.14 {
+		/*brokenFewer.clear();
+		*///?}
+		if (Config.furnace() == 1) return;
 		List<TileEntity> tiles = world.loadedTileEntityList;
 		for (int i = 0; i < tiles.size(); i++) {
 			TileEntity tile = tiles.get(i);

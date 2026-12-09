@@ -56,26 +56,38 @@ public final class Xcraft {
 	}
 
 	/**
-	 * Vanilla adds 1 to the cook time each tick while smelting; add the remaining multiplier - 1, stopping one
-	 * short of the total so vanilla still finishes the item on its next tick. Returns the new cook time.
+	 * Vanilla adds 1 to the cook time each tick while smelting; add the remaining multiplier - 1 (rounded at random,
+	 * negative below x1, so x0 never finishes), stopping one short of the total so vanilla still finishes the item on
+	 * its next tick. Returns the new cook time.
 	 */
 	public static int boostCookTime(int burnTime, int cookTime, int totalCookTime) {
-		int multiplier = Config.furnace();
-		if (multiplier <= 1 || burnTime <= 0 || cookTime <= 0 || cookTime >= totalCookTime - 1) return cookTime;
-		int boosted = Math.min(cookTime + multiplier - 1, totalCookTime - 1);
-		debug("furnace x" + multiplier + ": cook " + boosted + "/" + totalCookTime);
+		double multiplier = Config.furnace();
+		if (multiplier == 1 || burnTime <= 0 || cookTime <= 0 || cookTime >= totalCookTime - 1) return cookTime;
+		int boosted = cookTime(cookTime, totalCookTime, multiplier);
+		debug("furnace x" + Config.format(multiplier) + ": cook " + boosted + "/" + totalCookTime);
 		return boosted;
 	}
 
-	public static int multiplyXp(int amount) {
-		return (int) Math.min(Integer.MAX_VALUE, (long) amount * Config.xp());
+	/** {@code cookTime} plus a tick's extra progress at {@code multiplier}, kept within 0..total - 1. */
+	public static int cookTime(int cookTime, int totalCookTime, double multiplier) {
+		long boosted = cookTime + Config.roundRandomly(multiplier - 1);
+		return (int) Math.max(0, Math.min(boosted, totalCookTime - 1));
 	}
 
-	/** Splits {@code count * multiplier} items into stack sizes no larger than {@code max}. */
-	public static int[] split(int count, int multiplier, int max) {
-		long total = (long) count * multiplier;
+	public static int multiplyXp(int amount) {
+		return (int) Math.min(Integer.MAX_VALUE, Config.scale(amount, Config.xp()));
+	}
+
+	/** Splits {@code count * multiplier} items (see {@link Config#scale}) into stack sizes no larger than {@code max}. */
+	public static int[] split(int count, double multiplier, int max) {
+		return split(Config.scale(count, multiplier), max);
+	}
+
+	/** Splits {@code total} items into stack sizes no larger than {@code max} (none for 0). */
+	public static int[] split(long total, int max) {
 		max = Math.max(1, max);
-		int[] parts = new int[(int) ((total + max - 1) / max)];
+		total = Math.max(0, total);
+		int[] parts = new int[(int) Math.min(Integer.MAX_VALUE - 8, (total + max - 1) / max)];
 		for (int i = 0; i < parts.length; i++) {
 			parts[i] = (int) Math.min(total, max);
 			total -= parts[i];

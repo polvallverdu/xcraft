@@ -4,7 +4,7 @@ import java.util.Map;
 
 /** /xcraft logic shared by the pre-1.13 command class and the Brigadier registration. */
 public final class Commands {
-	public static final String USAGE = "/xcraft [ores|mobs|hostile|passive|xp|furnace] [value] | /xcraft <block|mob> [id] [value] | /xcraft reload";
+	public static final String USAGE = "/xcraft [ores|mobs|hostile|passive|xp|furnace] [0-1000] | /xcraft <block|mob> [id] [0-1000|remove] | /xcraft reload";
 	// Section-sign colour codes: the one text format every version understands
 	private static final String GOLD = "§6", GREEN = "§a", AQUA = "§b", RED = "§c", GRAY = "§7";
 
@@ -54,16 +54,16 @@ public final class Commands {
 			reply.send(line(index));
 			return;
 		}
-		int value = parse(args[1]);
-		if (value < Config.min(index) || value > Config.MAX) {
-			reply.send(RED + "The value must be between " + Config.min(index) + " and " + Config.MAX);
+		double value = Config.parse(args[1]);
+		if (Double.isNaN(value)) {
+			reply.send(RED + "The value must be between " + Config.format(Config.min(index)) + " and " + Config.format(Config.MAX));
 			return;
 		}
 		Config.set(index, value);
-		reply.send(AQUA + "Set " + Config.MULTIPLIERS[index][0] + " multiplier to " + describe(value));
+		reply.send(AQUA + "Set " + Config.MULTIPLIERS[index][0] + " multiplier to " + describe(index, value));
 	}
 
-	/** /xcraft block|mob [id] [value]: lists the overrides, shows one, or sets one (0 removes it). */
+	/** /xcraft block|mob [id] [value|remove]: lists the overrides, shows one, sets one (0 = drops nothing) or removes it. */
 	private static void runOverride(int list, String[] args, Reply reply) {
 		String name = Config.OVERRIDES[list][0];
 		if (args.length == 1) {
@@ -71,45 +71,43 @@ public final class Commands {
 			return;
 		}
 		if (args.length > 3) {
-			reply.send(RED + "Usage: /xcraft " + name + " [id] [0-" + Config.MAX + "] (0 removes the override)");
+			reply.send(RED + "Usage: /xcraft " + name + " [id] [0-" + Config.format(Config.MAX) + "|remove]");
 			return;
 		}
 		String id = args[1];
 		if (args.length == 2) {
-			Integer value = Config.override(list, id);
-			reply.send(value == null ? GRAY + " " + name + " " + id + ": no override" : AQUA + " " + name + " " + id + ": x" + value);
+			Double value = Config.override(list, id);
+			reply.send(value == null ? GRAY + " " + name + " " + id + ": no override" : AQUA + " " + name + " " + id + ": x" + Config.format(value));
 			return;
 		}
-		int value = parse(args[2]);
-		if (value < 0 || value > Config.MAX) {
-			reply.send(RED + "The value must be between 0 (remove) and " + Config.MAX);
+		if (args[2].equalsIgnoreCase("remove")) {
+			Config.setOverride(list, id, null);
+			reply.send(AQUA + "Removed the " + name + " override for " + id);
+			return;
+		}
+		double value = Config.parse(args[2]);
+		if (Double.isNaN(value)) {
+			reply.send(RED + "The value must be between " + Config.format(Config.MIN) + " and " + Config.format(Config.MAX));
 			return;
 		}
 		Config.setOverride(list, id, value);
-		reply.send(AQUA + (value == 0 ? "Removed the " + name + " override for " + id : "Set " + name + " " + id + " multiplier to x" + value));
+		reply.send(AQUA + "Set " + name + " " + id + " multiplier to x" + Config.format(value));
 	}
 
-	private static int parse(String value) {
-		try {
-			return Integer.parseInt(value);
-		} catch (NumberFormatException e) {
-			return -1;
-		}
-	}
-
-	private static String describe(int value) {
-		return value == 0 ? "0 (same as mobs)" : "x" + value;
+	private static String describe(int index, double value) {
+		return Config.inheritsMobs(index) && value == 0 ? "0 (same as mobs)" : Config.describe(index, value);
 	}
 
 	private static String line(int index) {
-		int value = Config.get(index);
-		return (value > 1 ? AQUA : GRAY) + " " + Config.MULTIPLIERS[index][0] + ": " + (value == 0 ? "same as mobs" : "x" + value);
+		double value = Config.get(index);
+		boolean active = value != 1 && !(Config.inheritsMobs(index) && value == 0);
+		return (active ? AQUA : GRAY) + " " + Config.MULTIPLIERS[index][0] + ": " + Config.describe(index, value);
 	}
 
 	private static String overrides(int list) {
 		StringBuilder s = new StringBuilder(AQUA + " " + Config.OVERRIDES[list][0] + ":");
-		for (Map.Entry<String, Integer> entry : Config.overrides(list).entrySet()) {
-			s.append(' ').append(entry.getKey()).append(" x").append(entry.getValue());
+		for (Map.Entry<String, Double> entry : Config.overrides(list).entrySet()) {
+			s.append(' ').append(entry.getKey()).append(" x").append(Config.format(entry.getValue()));
 		}
 		return s.toString();
 	}

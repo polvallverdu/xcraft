@@ -48,7 +48,7 @@ public final class OreHarvest {
 	 * was dropped by it (the game spawns drops within the block's space); else null.
 	 */
 	static Block harvesting(double itemX, double itemY, double itemZ) {
-		if (block == null || player == null || multiplier(block) <= 1) return null;
+		if (block == null || player == null || multiplier(block) == 1) return null;
 		boolean near = Math.abs(itemX - (x + 0.5)) < 1 && Math.abs(itemY - (y + 0.5)) < 1 && Math.abs(itemZ - (z + 0.5)) < 1;
 		return near ? block : null;
 	}
@@ -57,7 +57,7 @@ public final class OreHarvest {
 	 * The drop multiplier of a harvested block: its own entry in blockDropMultipliers (by numeric id, e.g. "16", or
 	 * name, e.g. "tile.oreCoal"), else the ores multiplier for ores.
 	 */
-	static int multiplier(Block block) {
+	static double multiplier(Block block) {
 		return Config.blockMultiplier(isOre(block), String.valueOf(block.blockID), name(block));
 	}
 

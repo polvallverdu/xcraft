@@ -36,18 +36,24 @@ public class Events {
 	@ForgeSubscribe(priority = EventPriority.LOW)
 	public void onLivingDrops(LivingDropsEvent event) {
 		if (event.entityLiving instanceof EntityPlayer) return;
-		int multiplier = Config.mobMultiplier(EntityList.getEntityString(event.entityLiving), event.entityLiving instanceof IMob);
-		if (multiplier <= 1) return;
+		double multiplier = Config.mobMultiplier(EntityList.getEntityString(event.entityLiving), event.entityLiving instanceof IMob);
+		if (multiplier == 1) return;
 		List<ItemStack> equipment = new ArrayList<ItemStack>();
 		//? if >=1.4.2 {
 		for (int slot = 0; slot < 5; slot++) equipment.add(event.entityLiving.getCurrentItemOrArmor(slot));
 		//?}
 		List<EntityItem> extra = new ArrayList<EntityItem>();
+		List<EntityItem> removed = new ArrayList<EntityItem>();
 		for (EntityItem drop : event.drops) {
 			ItemStack stack = stackOf(drop);
 			if (stack == null || stack.stackSize <= 0 || containsSame(equipment, stack)) continue;
-			Xcraft.debug("mob loot x" + multiplier + ": " + stack.stackSize + " -> " + stack.stackSize * multiplier);
-			int[] parts = Xcraft.split(stack.stackSize, multiplier, stack.getMaxStackSize());
+			long total = Config.scale(stack.stackSize, multiplier);
+			Xcraft.debug("mob loot x" + Config.format(multiplier) + ": " + stack.stackSize + " -> " + total);
+			int[] parts = Xcraft.split(total, stack.getMaxStackSize());
+			if (parts.length == 0) {
+				removed.add(drop);
+				continue;
+			}
 			stack.stackSize = parts[0];
 			for (int i = 1; i < parts.length; i++) {
 				ItemStack copy = stack.copy();
@@ -57,6 +63,7 @@ public class Events {
 				extra.add(item);
 			}
 		}
+		event.drops.removeAll(removed);
 		event.drops.addAll(extra);
 	}
 
@@ -72,15 +79,21 @@ public class Events {
 		} else if (event.entity instanceof EntityItem && !spawningExtra) {
 			EntityItem item = (EntityItem) event.entity;
 			Block block = OreHarvest.harvesting(item.posX, item.posY, item.posZ);
-			if (block != null && OreHarvest.multiplies(block, stackOf(item))) multiplyBlockDrop(item, OreHarvest.multiplier(block));
+			if (block != null && OreHarvest.multiplies(block, stackOf(item)) && !multiplyBlockDrop(item, OreHarvest.multiplier(block))) {
+				// Drops nothing at this multiplier: keep the item out of the world
+				event.setCanceled(true);
+				return;
+			}
 			if (TestCapture.active()) record(stackOf(item));
 		}
 	}
 
-	private static void multiplyBlockDrop(EntityItem item, int multiplier) {
+	/** Multiplies a harvested block's drop; false if none of it is left (the item must not spawn). */
+	private static boolean multiplyBlockDrop(EntityItem item, double multiplier) {
 		ItemStack stack = stackOf(item);
-		Xcraft.debug("ore x" + multiplier + ": " + stack.stackSize);
+		Xcraft.debug("ore x" + Config.format(multiplier) + ": " + stack.stackSize);
 		int[] parts = Xcraft.split(stack.stackSize, multiplier, stack.getMaxStackSize());
+		if (parts.length == 0) return false;
 		stack.stackSize = parts[0];
 		spawningExtra = true;
 		try {
@@ -95,11 +108,12 @@ public class Events {
 		} finally {
 			spawningExtra = false;
 		}
+		return true;
 	}
 
 	private static void multiplyOrb(EntityXPOrb orb) {
 		NBTTagCompound data = orb.getEntityData();
-		if (Config.xp() <= 1 || data.getBoolean(MULTIPLIED)) return;
+		if (Config.xp() == 1 || data.getBoolean(MULTIPLIED)) return;
 		data.setBoolean(MULTIPLIED, true);
 		try {
 			Field field = xpValue(orb);
