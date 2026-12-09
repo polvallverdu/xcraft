@@ -29,13 +29,24 @@ jobs:
       - uses: actions/checkout@v4
 
       # Forge 1.7.2's LaunchWrapper crashes on Java 8; its test server runs on Java 7 (JAVA_HOME_7_X64).
-      # Before the other JDKs so that 25 stays the default.
+      # Azul's API no longer lists Zulu 7, so actions/setup-java can't install it: fetch its last build (7u352)
+      # from Azul's CDN, or else copy it out of the azul/zulu-openjdk:7 image. JAVA_HOME and PATH are left alone.
       - name: Setup Java 7
         if: matrix.target.dir == 'forge-legacy' && matrix.target.version == '1.7.2'
-        uses: actions/setup-java@v4
-        with:
-          java-version: 7
-          distribution: 'zulu'
+        run: |
+          dir="$RUNNER_TEMP/zulu7"
+          mkdir -p "$dir"
+          if ! curl -fsSL --retry 3 https://cdn.azul.com/zulu/bin/zulu7.56.0.11-ca-jdk7.0.352-linux_x64.tar.gz \
+              | tar -xz -C "$dir" --strip-components=1; then
+            echo "::warning::Zulu 7 is not on Azul's CDN, using the azul/zulu-openjdk:7 image"
+            rm -rf "$dir" && mkdir -p "$dir"
+            home=$(docker run --rm azul/zulu-openjdk:7 sh -c 'dirname "$(dirname "$(readlink -f "$(command -v java)")")"')
+            cid=$(docker create azul/zulu-openjdk:7)
+            docker cp "$cid:$home/." "$dir"
+            docker rm "$cid" > /dev/null
+          fi
+          "$dir/bin/java" -version
+          echo "JAVA_HOME_7_X64=$dir" >> "$GITHUB_ENV"
 
       # Forge 1.16.4's ModLauncher crashes on Java 8u321+; its test server runs on 8u312 (JAVA_8_OLD_HOME)
       - name: Setup Java 8u312
