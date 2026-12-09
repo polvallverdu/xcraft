@@ -1,5 +1,6 @@
 package dev.polv.xcraft.ornithe.mixin;
 
+import dev.polv.xcraft.ornithe.Config;
 import dev.polv.xcraft.ornithe.Drops;
 import dev.polv.xcraft.ornithe.OrnitheXcraft;
 import net.minecraft.block.Block;
@@ -25,7 +26,7 @@ public abstract class BlockMixin {
 	//?}
 	private void xcraft$beforeNormalDrops(CallbackInfo ci) {
 		Block self = (Block) (Object) this;
-		if (Drops.blockMultiplier(self) > 1) Drops.HARVESTED_BLOCK.set(self);
+		if (Drops.blockMultiplier(self) != 1) Drops.HARVESTED_BLOCK.set(self);
 	}
 
 	//? if >=1.13 {
@@ -42,11 +43,13 @@ public abstract class BlockMixin {
 		Block block = Drops.HARVESTED_BLOCK.get();
 		// An ore block itself (e.g. iron ore) is never multiplied
 		if (block == null || Drops.isEmpty(stack) || (Drops.isOre(block) && Drops.isBlockItself(block, stack))) return;
-		int multiplier = Drops.blockMultiplier(block);
+		double multiplier = Drops.blockMultiplier(block);
+		long total = Config.scale(Drops.count(stack), multiplier);
 		Drops.HARVESTED_BLOCK.remove();
 		try {
-			for (ItemStack part : Drops.multiply(stack, multiplier)) Block.dropItem(world, pos, part);
-			OrnitheXcraft.debug("block x" + multiplier + ": " + Drops.count(stack));
+			// Replaces the vanilla drop (cancelled below): fewer items, or none, below x1
+			for (ItemStack part : Drops.split(stack, total)) Block.dropItem(world, pos, part);
+			OrnitheXcraft.debug("block x" + Config.format(multiplier) + ": " + Drops.count(stack) + " -> " + total);
 		} finally {
 			Drops.HARVESTED_BLOCK.set(block);
 		}

@@ -1,5 +1,6 @@
 package dev.polv.xcraft.legacy.mixin;
 
+import dev.polv.xcraft.legacy.Config;
 import dev.polv.xcraft.legacy.Drops;
 import dev.polv.xcraft.legacy.LegacyXcraft;
 import net.minecraft.block.Block;
@@ -15,9 +16,12 @@ import net.minecraft.util.math.BlockPos;
 /*import org.spongepowered.asm.mixin.Shadow;
 *///?}
 
+import java.util.List;
+
 /**
  * Ore drops and per-block multipliers. A player harvest runs either the Silk Touch branch (drops the block itself)
- * or the normal drop call; only the normal call is marked, and every stack spawned while it runs is multiplied.
+ * or the normal drop call; only the normal call is marked, and every stack spawned while it runs is replaced by the
+ * multiplied stacks (fewer, or none, below x1).
  */
 @Mixin(Block.class)
 public abstract class BlockMixin {
@@ -33,7 +37,7 @@ public abstract class BlockMixin {
 	*///?}
 	private void xcraft$beforeNormalDrops(CallbackInfo ci) {
 		Block self = (Block) (Object) this;
-		if (Drops.blockMultiplier(self) > 1) Drops.HARVESTED_BLOCK.set(self);
+		if (Drops.blockMultiplier(self) != 1) Drops.HARVESTED_BLOCK.set(self);
 	}
 
 	//? if >=1.13 {
@@ -58,11 +62,12 @@ public abstract class BlockMixin {
 			Drops.capture(stack);
 			return;
 		}
-		int multiplier = Drops.blockMultiplier(block);
+		double multiplier = Drops.blockMultiplier(block);
 		Drops.HARVESTED_BLOCK.remove();
 		try {
-			for (ItemStack part : Drops.multiply(stack, multiplier)) Block.onBlockBreak(world, pos, part);
-			LegacyXcraft.debug("block x" + multiplier + ": " + Drops.count(stack));
+			List<ItemStack> parts = Drops.multiply(stack, multiplier);
+			for (ItemStack part : parts) Block.onBlockBreak(world, pos, part);
+			LegacyXcraft.debug("block x" + Config.format(multiplier) + ": " + Drops.count(stack) + " -> " + Drops.total(parts));
 		} finally {
 			Drops.HARVESTED_BLOCK.set(block);
 		}
@@ -80,11 +85,12 @@ public abstract class BlockMixin {
 			Drops.capture(stack);
 			return;
 		}
-		int multiplier = Drops.blockMultiplier(block);
+		double multiplier = Drops.blockMultiplier(block);
 		Drops.HARVESTED_BLOCK.remove();
 		try {
-			for (ItemStack part : Drops.multiply(stack, multiplier)) method_422(world, x, y, z, part);
-			LegacyXcraft.debug("block x" + multiplier + ": " + Drops.count(stack));
+			List<ItemStack> parts = Drops.multiply(stack, multiplier);
+			for (ItemStack part : parts) method_422(world, x, y, z, part);
+			LegacyXcraft.debug("block x" + Config.format(multiplier) + ": " + Drops.count(stack) + " -> " + Drops.total(parts));
 		} finally {
 			Drops.HARVESTED_BLOCK.set(block);
 		}

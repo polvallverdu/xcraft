@@ -2,7 +2,7 @@ package dev.polv.xcraft.legacy;
 
 //? if >=1.13 {
 /*import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.class_3915;
@@ -29,15 +29,15 @@ public final class BrigadierCommand {
 			root.then(CommandManager.method_17529(multiplier[0])
 				.executes(ctx -> {
 					Commands.line(index, reply(ctx.getSource()));
-					return Config.get(index);
+					return (int) Config.get(index);
 				})
-				.then(CommandManager.method_17530("value", IntegerArgumentType.integer(Config.min(index), Config.MAX)).executes(ctx -> {
-					int value = IntegerArgumentType.getInteger(ctx, "value");
+				.then(CommandManager.method_17530("value", DoubleArgumentType.doubleArg(Config.min(index), Config.MAX)).executes(ctx -> {
+					double value = DoubleArgumentType.getDouble(ctx, "value");
 					Commands.set(index, value, reply(ctx.getSource()));
-					return value;
+					return (int) value;
 				})));
 		}
-		// /xcraft block|mob [<id> [value]]: ids contain ':', which Brigadier's word arguments reject, so take the rest
+		// /xcraft block|mob [<id> [value|remove]]: ids contain ':', which Brigadier's word arguments reject, so take the rest
 		for (String[] overrides : Config.OVERRIDES) {
 			int list = Config.overrideIndexOf(overrides[0]);
 			root.then(CommandManager.method_17529(overrides[0])

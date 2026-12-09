@@ -39,7 +39,7 @@ public final class Drops {
 	}
 
 	/** A harvested block's drop multiplier: its blockDropMultipliers entry, else the ores multiplier for ores. */
-	public static int blockMultiplier(Block block) {
+	public static double blockMultiplier(Block block) {
 		//? if >=1.13.1 {
 		/*return Config.blockMultiplier(isOre(block), String.valueOf(Registry.BLOCK.getKey(block)));
 		*///?} else {
@@ -48,7 +48,7 @@ public final class Drops {
 	}
 
 	/** A mob's drop multiplier: its mobDropMultipliers entry, else the hostile/passive multiplier, else mobs. */
-	public static int mobMultiplier(Entity entity) {
+	public static double mobMultiplier(Entity entity) {
 		return Config.mobMultiplier(entityId(entity), entity instanceof Monster);
 	}
 
@@ -75,7 +75,7 @@ public final class Drops {
 	 * a mob right after its death code, or a falling dragon egg that broke (only with an explicit
 	 * blockDropMultipliers entry: one egg per world, so x1 unless asked for).
 	 */
-	public static int lateDropMultiplier(Entity entity, ItemStack stack) {
+	public static double lateDropMultiplier(Entity entity, ItemStack stack) {
 		String id = itemId(stack);
 		if (DIED.get() == entity && (id.contains("skull") || id.endsWith("_head") || id.contains("record") || id.contains("music_disc"))) {
 			return mobMultiplier(entity);
@@ -124,10 +124,18 @@ public final class Drops {
 		*///?}
 	}
 
-	/** The stack multiplied, split into stacks no larger than the item's max stack size. */
-	public static List<ItemStack> multiply(ItemStack stack, int multiplier) {
+	/**
+	 * The stack multiplied (see {@link Config#scale}: fractions are rounded at random), split into stacks no larger
+	 * than the item's max stack size. Empty if the multiplied total is 0.
+	 */
+	public static List<ItemStack> multiply(ItemStack stack, double multiplier) {
+		return split(stack, Config.scale(count(stack), multiplier));
+	}
+
+	/** {@code total} items of the stack's kind, split into stacks no larger than the item's max stack size. */
+	public static List<ItemStack> split(ItemStack stack, long total) {
 		List<ItemStack> out = new ArrayList<>();
-		long remaining = (long) count(stack) * multiplier;
+		long remaining = total;
 		int max = Math.max(1, stack.getMaxSize());
 		while (remaining > 0) {
 			int n = (int) Math.min(remaining, max);

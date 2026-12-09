@@ -18,7 +18,7 @@ public abstract class LivingEntityMixin {
 
 	@Inject(method = "die", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/living/LivingEntity;dropItemsFromLootTable(ZILnet/minecraft/entity/damage/DamageSource;)V"))
 	private void xcraft$beforeLoot(CallbackInfo ci) {
-		if (!((Object) this instanceof PlayerEntity) && Drops.mobMultiplier((Entity) (Object) this) > 1) Drops.MOB_LOOT.set(true);
+		if (!((Object) this instanceof PlayerEntity) && Drops.mobMultiplier((Entity) (Object) this) != 1) Drops.MOB_LOOT.set(true);
 	}
 
 	@Inject(method = "die", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/living/LivingEntity;dropItemsFromLootTable(ZILnet/minecraft/entity/damage/DamageSource;)V", shift = At.Shift.AFTER))

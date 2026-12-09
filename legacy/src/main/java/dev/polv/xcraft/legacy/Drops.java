@@ -37,7 +37,7 @@ public final class Drops {
 	}
 
 	/** A harvested block's drop multiplier: its blockDropMultipliers entry, else the ores multiplier for ores. */
-	public static int blockMultiplier(Block block) {
+	public static double blockMultiplier(Block block) {
 		//? if >=1.13 {
 		/*return Config.blockMultiplier(isOre(block), String.valueOf(Registry.BLOCK.getId(block)));
 		*///?} else if >=1.8 {
@@ -51,7 +51,7 @@ public final class Drops {
 	}
 
 	/** A mob's drop multiplier: its mobDropMultipliers entry, else the hostile/passive multiplier, else mobs. */
-	public static int mobMultiplier(Entity entity) {
+	public static double mobMultiplier(Entity entity) {
 		return Config.mobMultiplier(entityId(entity), entity instanceof Monster);
 	}
 
@@ -71,7 +71,7 @@ public final class Drops {
 	 * a mob right after its death code, or a falling dragon egg that broke (only with an explicit
 	 * blockDropMultipliers entry: one egg per world, so x1 unless asked for).
 	 */
-	public static int lateDropMultiplier(Entity entity, ItemStack stack) {
+	public static double lateDropMultiplier(Entity entity, ItemStack stack) {
 		String key = String.valueOf(stack.getTranslationKey()).toLowerCase(java.util.Locale.ROOT);
 		if (DIED.get() == entity && (key.contains("skull") || key.endsWith("_head") || key.contains("record") || key.contains("music_disc"))) {
 			return mobMultiplier(entity);
@@ -137,10 +137,13 @@ public final class Drops {
 		*///?}
 	}
 
-	/** The stack multiplied, split into stacks no larger than the item's max stack size. */
-	public static List<ItemStack> multiply(ItemStack stack, int multiplier) {
+	/**
+	 * The stack multiplied ({@link Config#scale}: fractions are rounded at random), split into stacks no larger than
+	 * the item's max stack size. Empty if nothing is left (e.g. x0).
+	 */
+	public static List<ItemStack> multiply(ItemStack stack, double multiplier) {
 		List<ItemStack> out = new ArrayList<>();
-		long remaining = (long) count(stack) * multiplier;
+		long remaining = Config.scale(count(stack), multiplier);
 		int max = Math.max(1, stack.getMaxCount());
 		while (remaining > 0) {
 			int n = (int) Math.min(remaining, max);
@@ -150,5 +153,12 @@ public final class Drops {
 			remaining -= n;
 		}
 		return out;
+	}
+
+	/** The total item count of some stacks. */
+	public static long total(List<ItemStack> stacks) {
+		long total = 0;
+		for (ItemStack stack : stacks) total += count(stack);
+		return total;
 	}
 }
