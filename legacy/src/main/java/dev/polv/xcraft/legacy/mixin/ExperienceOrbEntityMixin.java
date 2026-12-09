@@ -16,6 +16,6 @@ public abstract class ExperienceOrbEntityMixin {
 	@ModifyArg(method = "onPlayerCollision", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/player/PlayerEntity;addExperience(I)V"))
 	//?}
 	private int xcraft$multiplyXp(int amount) {
-		return (int) Math.min(Integer.MAX_VALUE, (long) amount * Config.xp());
+		return (int) Math.min(Integer.MAX_VALUE, Config.scale(amount, Config.xp()));
 	}
 }

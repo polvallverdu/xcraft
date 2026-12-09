@@ -1,5 +1,6 @@
 package dev.polv.xcraft.legacy.mixin;
 
+import dev.polv.xcraft.legacy.Config;
 import dev.polv.xcraft.legacy.Drops;
 import dev.polv.xcraft.legacy.LegacyXcraft;
 import net.minecraft.entity.Entity;
@@ -12,7 +13,13 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Every entity item drop goes through dropItem(ItemStack, float); multiply it while mob loot is marked. */
+import java.util.List;
+
+/**
+ * Every entity item drop goes through dropItem(ItemStack, float); multiply it while mob loot is marked. The original
+ * drop is cancelled and replaced by the multiplied stacks, so multipliers below 1 reduce it (x0 drops nothing and
+ * returns null, as vanilla's dropItem does for an empty stack).
+ */
 @Mixin(Entity.class)
 public abstract class EntityMixin {
 
@@ -26,12 +33,13 @@ public abstract class EntityMixin {
 			Drops.capture(stack);
 			return;
 		}
-		int multiplier = Drops.mobMultiplier((Entity) (Object) this);
+		double multiplier = Drops.mobMultiplier((Entity) (Object) this);
 		Drops.MOB_LOOT.set(false);
 		ItemEntity last = null;
 		try {
-			for (ItemStack part : Drops.multiply(stack, multiplier)) last = dropItem(part, yOffset);
-			LegacyXcraft.debug("mob loot x" + multiplier + ": " + Drops.count(stack) + " -> " + Drops.count(stack) * multiplier);
+			List<ItemStack> parts = Drops.multiply(stack, multiplier);
+			for (ItemStack part : parts) last = dropItem(part, yOffset);
+			LegacyXcraft.debug("mob loot x" + Config.format(multiplier) + ": " + Drops.count(stack) + " -> " + Drops.total(parts));
 		} finally {
 			Drops.MOB_LOOT.set(true);
 		}
@@ -42,16 +50,18 @@ public abstract class EntityMixin {
 	@Unique
 	private boolean xcraft$multiplyLateDrop(ItemStack stack, float yOffset, CallbackInfoReturnable<ItemEntity> cir) {
 		if (Drops.LATE_EXTRA.get() || Drops.isEmpty(stack)) return false;
-		int multiplier = Drops.lateDropMultiplier((Entity) (Object) this, stack);
-		if (multiplier <= 1) return false;
+		double multiplier = Drops.lateDropMultiplier((Entity) (Object) this, stack);
+		if (multiplier == 1) return false;
 		Drops.LATE_EXTRA.set(true);
 		ItemEntity last = null;
 		try {
-			for (ItemStack part : Drops.multiply(stack, multiplier)) {
+			// Replaces the original drop: fewer stacks (or none) below x1
+			List<ItemStack> parts = Drops.multiply(stack, multiplier);
+			for (ItemStack part : parts) {
 				Drops.capture(part);
 				last = dropItem(part, yOffset);
 			}
-			LegacyXcraft.debug("late drop x" + multiplier + ": " + stack.getTranslationKey() + " " + Drops.count(stack) + " -> " + Drops.count(stack) * multiplier);
+			LegacyXcraft.debug("late drop x" + Config.format(multiplier) + ": " + stack.getTranslationKey() + " " + Drops.count(stack) + " -> " + Drops.total(parts));
 		} finally {
 			Drops.LATE_EXTRA.set(false);
 		}

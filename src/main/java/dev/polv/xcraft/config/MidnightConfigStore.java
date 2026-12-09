@@ -15,28 +15,28 @@ public class MidnightConfigStore extends MidnightConfig implements ConfigStore {
 	public static final String MULTIPLIERS = "multipliers";
 
 	//? if >=1.19.4 {
-	@Entry(category = MULTIPLIERS, min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static int oreDropMultiplier = 1;
-	@Entry(category = MULTIPLIERS, min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static int entityDropMultiplier = 1;
-	@Entry(category = MULTIPLIERS, min = 0, max = XcraftConfig.MAX) public static int hostileMobDropMultiplier = 0;
-	@Entry(category = MULTIPLIERS, min = 0, max = XcraftConfig.MAX) public static int passiveMobDropMultiplier = 0;
-	@Entry(category = MULTIPLIERS, min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static int xpMultiplier = 1;
-	@Entry(category = MULTIPLIERS, min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static int furnaceSpeedMultiplier = 1;
+	@Entry(category = MULTIPLIERS, min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static double oreDropMultiplier = 1;
+	@Entry(category = MULTIPLIERS, min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static double entityDropMultiplier = 1;
+	@Entry(category = MULTIPLIERS, min = 0, max = XcraftConfig.MAX) public static double hostileMobDropMultiplier = 0;
+	@Entry(category = MULTIPLIERS, min = 0, max = XcraftConfig.MAX) public static double passiveMobDropMultiplier = 0;
+	@Entry(category = MULTIPLIERS, min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static double xpMultiplier = 1;
+	@Entry(category = MULTIPLIERS, min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static double furnaceSpeedMultiplier = 1;
 	@Entry(category = MULTIPLIERS) public static List<String> blockDropMultipliers = new ArrayList<>();
 	@Entry(category = MULTIPLIERS) public static List<String> mobDropMultipliers = new ArrayList<>();
 	//?} else {
 	/*// MidnightLib before 1.3 has no config categories
-	@Entry(min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static int oreDropMultiplier = 1;
-	@Entry(min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static int entityDropMultiplier = 1;
-	@Entry(min = 0, max = XcraftConfig.MAX) public static int hostileMobDropMultiplier = 0;
-	@Entry(min = 0, max = XcraftConfig.MAX) public static int passiveMobDropMultiplier = 0;
-	@Entry(min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static int xpMultiplier = 1;
-	@Entry(min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static int furnaceSpeedMultiplier = 1;
+	@Entry(min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static double oreDropMultiplier = 1;
+	@Entry(min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static double entityDropMultiplier = 1;
+	@Entry(min = 0, max = XcraftConfig.MAX) public static double hostileMobDropMultiplier = 0;
+	@Entry(min = 0, max = XcraftConfig.MAX) public static double passiveMobDropMultiplier = 0;
+	@Entry(min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static double xpMultiplier = 1;
+	@Entry(min = XcraftConfig.MIN, max = XcraftConfig.MAX) public static double furnaceSpeedMultiplier = 1;
 	@Entry public static List<String> blockDropMultipliers = new ArrayList<>();
 	@Entry public static List<String> mobDropMultipliers = new ArrayList<>();
 	*///?}
 
 	@Override
-	public int get(Multiplier multiplier) {
+	public double get(Multiplier multiplier) {
 		return switch (multiplier) {
 			case ORES -> oreDropMultiplier;
 			case MOBS -> entityDropMultiplier;
@@ -48,7 +48,7 @@ public class MidnightConfigStore extends MidnightConfig implements ConfigStore {
 	}
 
 	@Override
-	public void set(Multiplier multiplier, int value) {
+	public void set(Multiplier multiplier, double value) {
 		switch (multiplier) {
 			case ORES -> oreDropMultiplier = value;
 			case MOBS -> entityDropMultiplier = value;

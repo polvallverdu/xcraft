@@ -1,7 +1,7 @@
 package dev.polv.xcraft.forge.ml;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.polv.xcraft.forge.Commands;
@@ -29,10 +29,10 @@ public final class BrigadierCommand {
 			String name = Config.MULTIPLIERS[i][0];
 			root.then(net.minecraft.command.Commands.literal(name)
 				.executes(ctx -> run(ctx.getSource(), new String[]{name}))
-				.then(net.minecraft.command.Commands.argument("value", IntegerArgumentType.integer(Config.min(i), Config.MAX))
-					.executes(ctx -> run(ctx.getSource(), new String[]{name, String.valueOf(IntegerArgumentType.getInteger(ctx, "value"))}))));
+				.then(net.minecraft.command.Commands.argument("value", DoubleArgumentType.doubleArg(Config.min(i), Config.MAX))
+					.executes(ctx -> run(ctx.getSource(), new String[]{name, Config.format(DoubleArgumentType.getDouble(ctx, "value"))}))));
 		}
-		// /xcraft block|mob [<id> [value]]: ids contain ':', which Brigadier's word arguments reject, so take the rest
+		// /xcraft block|mob [<id> [value|remove]]: ids contain ':', which Brigadier's word arguments reject, so take the rest
 		for (String[] list : Config.OVERRIDES) {
 			String name = list[0];
 			root.then(net.minecraft.command.Commands.literal(name)

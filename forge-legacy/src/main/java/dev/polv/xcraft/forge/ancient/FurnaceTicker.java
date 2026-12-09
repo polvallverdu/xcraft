@@ -25,7 +25,7 @@ public class FurnaceTicker implements ITickHandler {
 	@Override
 	public void tickEnd(EnumSet<TickType> type, Object... data) {
 		if (Xcraft.DEBUG) ServerThread.tick();
-		if (Config.furnace() <= 1 || data.length == 0 || !(data[0] instanceof World)) return;
+		if (Config.furnace() == 1 || data.length == 0 || !(data[0] instanceof World)) return;
 		World world = (World) data[0];
 		if (world.isRemote) return;
 		List<?> tiles = world.loadedTileEntityList;

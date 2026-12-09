@@ -33,7 +33,7 @@ public abstract class LivingEntityMixin {
 	/*@Inject(method = "dropInventory", at = @At(value = "INVOKE", target = "Lnet/minecraft/entity/mob/MobEntity;method_2587(ZI)V"))
 	*///?}
 	private void xcraft$beforeLoot(CallbackInfo ci) {
-		if (!((Object) this instanceof PlayerEntity) && Drops.mobMultiplier((Entity) (Object) this) > 1) Drops.MOB_LOOT.set(true);
+		if (!((Object) this instanceof PlayerEntity) && Drops.mobMultiplier((Entity) (Object) this) != 1) Drops.MOB_LOOT.set(true);
 	}
 
 	//? if >=1.9 {

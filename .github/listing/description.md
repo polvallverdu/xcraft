@@ -71,10 +71,10 @@ All commands need operator permissions (level 2). Changes apply instantly and ar
 | Command | What it does |
 |---|---|
 | `/xcraft` | Show all current multipliers |
-| `/xcraft <ores\|mobs\|xp\|furnace> [1-1000]` | Show or set a multiplier, e.g. `/xcraft ores 4` |
+| `/xcraft <ores\|mobs\|xp\|furnace> [0-1000]` | Show or set a multiplier, e.g. `/xcraft ores 4` or `/xcraft mobs 1.5` |
 | `/xcraft <hostile\|passive> [0-1000]` | Show or set the hostile / passive mob multiplier (`0` = same as `mobs`) |
-| `/xcraft mob [<id> [0-1000]]` | List per-mob multipliers, or show / set one, e.g. `/xcraft mob minecraft:zombie 5` (`0` removes it) |
-| `/xcraft block [<id> [0-1000]]` | List per-block multipliers, or show / set one, e.g. `/xcraft block minecraft:gravel 3` (`0` removes it) |
+| `/xcraft mob [<id> [0-1000\|remove]]` | List per-mob multipliers, or show / set / remove one, e.g. `/xcraft mob minecraft:zombie 5` |
+| `/xcraft block [<id> [0-1000\|remove]]` | List per-block multipliers, or show / set / remove one, e.g. `/xcraft block minecraft:gravel 0.5` |
 | `/xcraft reload` | Re-read `config/xcraft.json` from disk |
 
 ## ⚙️ Configuration
@@ -82,6 +82,8 @@ All commands need operator permissions (level 2). Changes apply instantly and ar
 **In game:** open the mod list and click **Config** next to xCraft. On Fabric this needs [Mod Menu](https://modrinth.com/mod/modmenu); Forge and NeoForge have the button built in. The screen needs [MidnightLib](https://modrinth.com/mod/midnightlib) installed; without it, use the commands or the file.
 
 **On a server:** use the `/xcraft` commands above, or edit `config/xcraft.json`, which is created on first launch. Every multiplier defaults to `1` (vanilla); hostile and passive default to `0` (same as mobs).
+
+Multipliers can be **decimals from `0` to `1000`**: `1.5` gives half again as much, `0.5` halves it, `0` turns it off (no drops, no XP, furnaces stop). Items and XP only come in whole numbers, so a leftover fraction is a chance of one more: at ×1.5 a single drop becomes 1 or 2 (50/50), which averages out to exactly ×1.5. Whole-number multipliers are exact.
 
 ```json
 {

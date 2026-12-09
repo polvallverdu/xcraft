@@ -20,15 +20,15 @@ public class HarvestEvents {
 	@ForgeSubscribe(priority = EventPriority.LOW)
 	public void onHarvestDrops(BlockEvent.HarvestDropsEvent event) {
 		if (event.harvester == null || event.isSilkTouching) return;
-		int multiplier = OreHarvest.multiplier(event.block);
-		if (multiplier <= 1) return;
+		double multiplier = OreHarvest.multiplier(event.block);
+		if (multiplier == 1) return;
 		List<ItemStack> out = new ArrayList<ItemStack>();
 		for (ItemStack stack : event.drops) {
 			if (!OreHarvest.multiplies(event.block, stack)) {
 				out.add(stack);
 				continue;
 			}
-			Xcraft.debug("ore x" + multiplier + ": " + stack.stackSize);
+			Xcraft.debug("ore x" + Config.format(multiplier) + ": " + stack.stackSize);
 			for (int part : Xcraft.split(stack.stackSize, multiplier, stack.getMaxStackSize())) {
 				ItemStack copy = stack.copy();
 				copy.stackSize = part;

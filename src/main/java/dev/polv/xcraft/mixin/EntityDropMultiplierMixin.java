@@ -54,8 +54,8 @@ public abstract class EntityDropMultiplierMixin {
 		LivingEntity self = (LivingEntity) (Object) this;
 		if (self instanceof Player) return output;
 		// Its own mobDropMultipliers entry, else hostile (Enemy: zombies, slimes, ghasts...) or passive, else mobs
-		int multiplier = MultiplierUtil.mobMultiplier(self);
-		if (multiplier <= 1) return output;
+		double multiplier = MultiplierUtil.mobMultiplier(self);
+		if (multiplier == 1) return output;
 		return stack -> {
 			// Loot is multiplied here: never again as a charged-creeper head (DropSpawnMixin)
 			MultiplierUtil.MOB_HEAD.set(false);

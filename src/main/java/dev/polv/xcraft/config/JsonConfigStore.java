@@ -25,22 +25,22 @@ public final class JsonConfigStore implements ConfigStore {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
 
 	private final Path path;
-	private final Map<Multiplier, Integer> values = new EnumMap<>(Multiplier.class);
+	private final Map<Multiplier, Double> values = new EnumMap<>(Multiplier.class);
 	private final Map<Overrides, List<String>> lists = new EnumMap<>(Overrides.class);
 
 	public JsonConfigStore(Path path) {
 		this.path = path;
-		for (Multiplier m : Multiplier.values()) values.put(m, m.min);
+		for (Multiplier m : Multiplier.values()) values.put(m, m.defaultValue);
 		for (Overrides list : Overrides.values()) lists.put(list, new ArrayList<>());
 	}
 
 	@Override
-	public int get(Multiplier multiplier) {
+	public double get(Multiplier multiplier) {
 		return values.get(multiplier);
 	}
 
 	@Override
-	public void set(Multiplier multiplier, int value) {
+	public void set(Multiplier multiplier, double value) {
 		values.put(multiplier, value);
 	}
 
@@ -66,7 +66,7 @@ public final class JsonConfigStore implements ConfigStore {
 				*///?}
 				for (Multiplier m : Multiplier.values()) {
 					JsonElement value = json.get(m.key);
-					if (value != null && value.isJsonPrimitive()) values.put(m, value.getAsInt());
+					if (value != null && value.isJsonPrimitive()) values.put(m, value.getAsDouble());
 				}
 				for (Overrides list : Overrides.values()) {
 					JsonElement entries = json.get(list.key);
@@ -87,7 +87,7 @@ public final class JsonConfigStore implements ConfigStore {
 	@Override
 	public void save() {
 		JsonObject json = new JsonObject();
-		for (Multiplier m : Multiplier.values()) json.addProperty(m.key, values.get(m));
+		for (Multiplier m : Multiplier.values()) json.addProperty(m.key, number(values.get(m)));
 		for (Overrides list : Overrides.values()) {
 			JsonArray entries = new JsonArray();
 			for (String entry : lists.get(list)) entries.add(new JsonPrimitive(entry));
@@ -101,5 +101,10 @@ public final class JsonConfigStore implements ConfigStore {
 		} catch (IOException e) {
 			Xcraft.LOGGER.error("Failed to write {}", path, e);
 		}
+	}
+
+	/** Whole numbers are written as before ("3", not "3.0"). */
+	private static Number number(double value) {
+		return value == Math.rint(value) && Math.abs(value) < 1e15 ? (Number) (long) value : (Number) value;
 	}
 }

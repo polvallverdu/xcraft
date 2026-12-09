@@ -1,5 +1,6 @@
 package dev.polv.xcraft.ornithe.mixin;
 
+import dev.polv.xcraft.ornithe.Config;
 import dev.polv.xcraft.ornithe.Drops;
 import dev.polv.xcraft.ornithe.OrnitheXcraft;
 import net.minecraft.entity.Entity;
@@ -12,7 +13,11 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-/** Every entity item drop goes through dropItem(ItemStack, float); multiply it while mob loot is marked. */
+/**
+ * Every entity item drop goes through dropItem(ItemStack, float); multiply it while mob loot is marked. The
+ * vanilla drop is cancelled and replaced by the multiplied total, so multipliers below 1 reduce it (x0 drops
+ * nothing, returning null like vanilla does for an empty stack).
+ */
 @Mixin(Entity.class)
 public abstract class EntityMixin {
 
@@ -25,12 +30,13 @@ public abstract class EntityMixin {
 			xcraft$multiplyLateDrop(stack, yOffset, cir);
 			return;
 		}
-		int multiplier = Drops.mobMultiplier((Entity) (Object) this);
+		double multiplier = Drops.mobMultiplier((Entity) (Object) this);
+		long total = Config.scale(Drops.count(stack), multiplier);
 		Drops.MOB_LOOT.set(false);
 		ItemEntity last = null;
 		try {
-			for (ItemStack part : Drops.multiply(stack, multiplier)) last = dropItem(part, yOffset);
-			OrnitheXcraft.debug("mob loot x" + multiplier + ": " + Drops.count(stack) + " -> " + Drops.count(stack) * multiplier);
+			for (ItemStack part : Drops.split(stack, total)) last = dropItem(part, yOffset);
+			OrnitheXcraft.debug("mob loot x" + Config.format(multiplier) + ": " + Drops.count(stack) + " -> " + total);
 		} finally {
 			Drops.MOB_LOOT.set(true);
 		}
@@ -41,13 +47,15 @@ public abstract class EntityMixin {
 	@Unique
 	private void xcraft$multiplyLateDrop(ItemStack stack, float yOffset, CallbackInfoReturnable<ItemEntity> cir) {
 		if (Drops.LATE_EXTRA.get() || Drops.isEmpty(stack)) return;
-		int multiplier = Drops.lateDropMultiplier((Entity) (Object) this, stack);
-		if (multiplier <= 1) return;
+		double multiplier = Drops.lateDropMultiplier((Entity) (Object) this, stack);
+		if (multiplier == 1) return;
+		long total = Config.scale(Drops.count(stack), multiplier);
 		Drops.LATE_EXTRA.set(true);
 		ItemEntity last = null;
 		try {
-			for (ItemStack part : Drops.multiply(stack, multiplier)) last = dropItem(part, yOffset);
-			OrnitheXcraft.debug("late drop x" + multiplier + ": " + Drops.itemId(stack) + " " + Drops.count(stack) + " -> " + Drops.count(stack) * multiplier);
+			// Replaces the vanilla drop (cancelled below): fewer items, or none, below x1
+			for (ItemStack part : Drops.split(stack, total)) last = dropItem(part, yOffset);
+			OrnitheXcraft.debug("late drop x" + Config.format(multiplier) + ": " + Drops.itemId(stack) + " " + Drops.count(stack) + " -> " + total);
 		} finally {
 			Drops.LATE_EXTRA.set(false);
 		}

@@ -14,12 +14,17 @@ public enum Multiplier {
 	public final String commandName;
 	/** Key in {@code config/xcraft.json}; shared with the MidnightLib screen. */
 	public final String key;
-	/** Lowest and default value: 0 ("same as mobs") for hostile and passive, else 1. */
-	public final int min;
+	/** Default value: 0 ("same as mobs") for hostile and passive, else 1. */
+	public final double defaultValue;
 
-	Multiplier(String commandName, String key, int min) {
+	Multiplier(String commandName, String key, double defaultValue) {
 		this.commandName = commandName;
 		this.key = key;
-		this.min = min;
+		this.defaultValue = defaultValue;
+	}
+
+	/** Hostile and passive: 0 means "same as mobs" rather than "no drops". */
+	public boolean inheritsMobs() {
+		return this == HOSTILE || this == PASSIVE;
 	}
 }

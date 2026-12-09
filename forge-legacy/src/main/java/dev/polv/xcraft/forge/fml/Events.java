@@ -66,8 +66,8 @@ public class Events {
 		if (harvester == null || silkTouch) return;
 		String id = blockId(block);
 		boolean ore = id.endsWith("_ore");
-		int multiplier = Config.blockMultiplier(ore, id);
-		if (multiplier <= 1) return;
+		double multiplier = Config.blockMultiplier(ore, id);
+		if (multiplier == 1) return;
 		Item blockItem = Item.getItemFromBlock(block);
 		List<ItemStack> out = new ArrayList<ItemStack>();
 		for (ItemStack stack : drops) {
@@ -76,7 +76,7 @@ public class Events {
 				out.add(stack);
 				continue;
 			}
-			Xcraft.debug("ore x" + multiplier + ": " + count(stack));
+			Xcraft.debug("ore x" + Config.format(multiplier) + ": " + count(stack));
 			for (int part : Xcraft.split(count(stack), multiplier, stack.getMaxStackSize())) {
 				ItemStack copy = stack.copy();
 				setCount(copy, part);
@@ -98,15 +98,21 @@ public class Events {
 		List<EntityItem> drops = event.drops;
 		*///?}
 		if (entity instanceof EntityPlayer) return;
-		int multiplier = Config.mobMultiplier(EntityList.getEntityString(entity), entity instanceof IMob);
-		if (multiplier <= 1) return;
+		double multiplier = Config.mobMultiplier(EntityList.getEntityString(entity), entity instanceof IMob);
+		if (multiplier == 1) return;
 		List<ItemStack> equipment = equipment(entity);
 		List<EntityItem> extra = new ArrayList<EntityItem>();
+		List<EntityItem> removed = new ArrayList<EntityItem>();
 		for (EntityItem drop : drops) {
 			ItemStack stack = itemOf(drop);
 			if (empty(stack) || containsSame(equipment, stack)) continue;
-			int[] parts = Xcraft.split(count(stack), multiplier, stack.getMaxStackSize());
-			Xcraft.debug("mob loot x" + multiplier + ": " + count(stack) + " -> " + count(stack) * multiplier);
+			long total = Config.scale(count(stack), multiplier);
+			int[] parts = Xcraft.split(total, stack.getMaxStackSize());
+			Xcraft.debug("mob loot x" + Config.format(multiplier) + ": " + count(stack) + " -> " + total);
+			if (parts.length == 0) {
+				removed.add(drop);
+				continue;
+			}
 			ItemStack first = stack.copy();
 			setCount(first, parts[0]);
 			setItem(drop, first);
@@ -122,6 +128,7 @@ public class Events {
 				extra.add(item);
 			}
 		}
+		drops.removeAll(removed);
 		drops.addAll(extra);
 	}
 
@@ -168,10 +175,16 @@ public class Events {
 		if (drop.posY < died.posY - 1.0E-3 || drop.posY > died.posY + 3) return;
 		ItemStack stack = itemOf(drop);
 		if (empty(stack) || !(stack.getItem() instanceof ItemSkull || stack.getItem() instanceof ItemRecord)) return;
-		int multiplier = Config.mobMultiplier(EntityList.getEntityString(died), died instanceof IMob);
-		if (multiplier <= 1) return;
-		int[] parts = Xcraft.split(count(stack), multiplier, stack.getMaxStackSize());
-		Xcraft.debug("late drop x" + multiplier + ": " + count(stack) + " -> " + count(stack) * multiplier);
+		double multiplier = Config.mobMultiplier(EntityList.getEntityString(died), died instanceof IMob);
+		if (multiplier == 1) return;
+		long total = Config.scale(count(stack), multiplier);
+		int[] parts = Xcraft.split(total, stack.getMaxStackSize());
+		Xcraft.debug("late drop x" + Config.format(multiplier) + ": " + count(stack) + " -> " + total);
+		if (parts.length == 0) {
+			// Dropped nothing at this multiplier: keep the item out of the world
+			event.setCanceled(true);
+			return;
+		}
 		ItemStack first = stack.copy();
 		setCount(first, parts[0]);
 		setItem(drop, first);
@@ -228,7 +241,7 @@ public class Events {
 	/** XP: Forge's access transformer makes the orb's value public on every version. */
 	@SubscribeEvent(priority = EventPriority.LOW)
 	public void onPickupXp(PlayerPickupXpEvent event) {
-		if (Config.xp() <= 1) return;
+		if (Config.xp() == 1) return;
 		//? if >=1.9 {
 		event.getOrb().xpValue = Xcraft.multiplyXp(event.getOrb().xpValue);
 		//?} else {
@@ -242,7 +255,7 @@ public class Events {
 		World world = event.world;
 		if (event.phase != TickEvent.Phase.END || world.isRemote) return;
 		if (Xcraft.DEBUG) ServerThread.tick();
-		if (Config.furnace() <= 1) return;
+		if (Config.furnace() == 1) return;
 		List<?> tiles = world.loadedTileEntityList;
 		for (int i = 0; i < tiles.size(); i++) {
 			Object tile = tiles.get(i);

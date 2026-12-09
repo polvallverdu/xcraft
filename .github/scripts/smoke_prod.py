@@ -355,6 +355,9 @@ def main():
         # The /xcraft reply proves the mod loaded (some Forge versions drop the mod's SLF4J log lines)
         if "Set furnace multiplier" not in r.cmd("xcraft furnace 8"):
             raise RuntimeError("xCraft did not load (no /xcraft command)")
+        # Decimal multipliers (the XP checks below set their own whole value)
+        if "x1.5" not in r.cmd("xcraft xp 1.5"):
+            raise RuntimeError("decimal multipliers not accepted (/xcraft xp 1.5)")
         # The cow gets x3 only through its per-mob override (passive mobs x5, all mobs x2). "cow" also matches
         # the "Cow" of versions before 1.11 and "minecraft:cow".
         r.cmd("xcraft mobs 2")

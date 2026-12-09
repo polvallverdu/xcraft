@@ -10,7 +10,8 @@ import java.util.function.Consumer;
 
 /** /xcraft logic shared by the pre-1.13 command class and the 1.13 Brigadier registration. */
 public final class Commands {
-	public static final String USAGE = "/xcraft [ores|mobs|hostile|passive|xp|furnace] [value] | /xcraft <block|mob> [id] [value] | /xcraft reload";
+	public static final String USAGE = "/xcraft [ores|mobs|hostile|passive|xp|furnace] [0-" + Config.format(Config.MAX)
+		+ "] | /xcraft <block|mob> [id] [0-" + Config.format(Config.MAX) + "|remove] | /xcraft reload";
 
 	private Commands() {
 	}
@@ -48,25 +49,27 @@ public final class Commands {
 			reply.accept(line(index));
 			return;
 		}
-		int value = parse(args[1]);
-		if (value < Config.min(index) || value > Config.MAX) {
-			reply.accept(text("The value must be between " + Config.min(index) + " and " + Config.MAX, Formatting.RED));
+		double value = Config.parse(args[1]);
+		if (Double.isNaN(value)) {
+			reply.accept(invalidValue());
 			return;
 		}
 		set(index, value, reply);
 	}
 
-	public static void set(int index, int value, Consumer<Text> reply) {
+	public static void set(int index, double value, Consumer<Text> reply) {
 		Config.set(index, value);
-		reply.accept(text("Set " + Config.MULTIPLIERS[index][0] + " multiplier to " + (value == 0 ? "0 (same as mobs)" : "x" + value), Formatting.AQUA));
+		String shown = Config.inheritsMobs(index) && value == 0 ? "0 (same as mobs)" : "x" + Config.format(value);
+		reply.accept(text("Set " + Config.MULTIPLIERS[index][0] + " multiplier to " + shown, Formatting.AQUA));
 	}
 
 	public static Text line(int index) {
-		int value = Config.get(index);
-		return text(" " + Config.MULTIPLIERS[index][0] + ": " + (value == 0 ? "same as mobs" : "x" + value), value > 1 ? Formatting.AQUA : Formatting.GRAY);
+		double value = Config.get(index);
+		boolean active = value != 1 && !(Config.inheritsMobs(index) && value == 0);
+		return text(" " + Config.MULTIPLIERS[index][0] + ": " + Config.describe(index, value), active ? Formatting.AQUA : Formatting.GRAY);
 	}
 
-	/** /xcraft block|mob [id] [value]: lists the overrides, shows one, or sets one (0 removes it). */
+	/** /xcraft block|mob [id] [value|remove]: lists the overrides, shows one, sets one (0 = drops nothing) or removes it. */
 	public static void override(int list, String[] args, Consumer<Text> reply) {
 		String name = Config.OVERRIDES[list][0];
 		if (args.length == 1) {
@@ -74,38 +77,39 @@ public final class Commands {
 			return;
 		}
 		if (args.length > 3) {
-			reply.accept(text("Usage: /xcraft " + name + " [id] [0-" + Config.MAX + "] (0 removes the override)", Formatting.RED));
+			reply.accept(text("Usage: /xcraft " + name + " [id] [0-" + Config.format(Config.MAX) + "|remove]", Formatting.RED));
 			return;
 		}
 		String id = args[1];
 		if (args.length == 2) {
-			Integer value = Config.override(list, id);
+			Double value = Config.override(list, id);
 			reply.accept(value == null ? text(" " + name + " " + id + ": no override", Formatting.GRAY)
-				: text(" " + name + " " + id + ": x" + value, Formatting.AQUA));
+				: text(" " + name + " " + id + ": x" + Config.format(value), value != 1 ? Formatting.AQUA : Formatting.GRAY));
 			return;
 		}
-		int value = parse(args[2]);
-		if (value < 0 || value > Config.MAX) {
-			reply.accept(text("The value must be between 0 (remove) and " + Config.MAX, Formatting.RED));
+		if (args[2].equalsIgnoreCase("remove")) {
+			Config.setOverride(list, id, null);
+			reply.accept(text("Removed the " + name + " override for " + id, Formatting.AQUA));
+			return;
+		}
+		double value = Config.parse(args[2]);
+		if (Double.isNaN(value)) {
+			reply.accept(invalidValue());
 			return;
 		}
 		Config.setOverride(list, id, value);
-		reply.accept(text(value == 0 ? "Removed the " + name + " override for " + id : "Set " + name + " " + id + " multiplier to x" + value, Formatting.AQUA));
+		reply.accept(text("Set " + name + " " + id + " multiplier to x" + Config.format(value), Formatting.AQUA));
 	}
 
 	private static Text overrides(int list) {
 		StringBuilder s = new StringBuilder(" " + Config.OVERRIDES[list][0] + ":");
-		for (Map.Entry<String, Integer> entry : Config.overrides(list).entrySet()) {
-			s.append(' ').append(entry.getKey()).append(" x").append(entry.getValue());
+		for (Map.Entry<String, Double> entry : Config.overrides(list).entrySet()) {
+			s.append(' ').append(entry.getKey()).append(" x").append(Config.format(entry.getValue()));
 		}
 		return text(s.toString(), Formatting.AQUA);
 	}
 
-	private static int parse(String value) {
-		try {
-			return Integer.parseInt(value);
-		} catch (NumberFormatException e) {
-			return -1;
-		}
+	private static Text invalidValue() {
+		return text("The value must be between " + Config.format(Config.MIN) + " and " + Config.format(Config.MAX), Formatting.RED);
 	}
 }

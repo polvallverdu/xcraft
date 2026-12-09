@@ -2,6 +2,7 @@ package dev.polv.xcraft.config;
 
 import dev.polv.xcraft.Xcraft;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -14,13 +15,14 @@ import java.util.Map;
  * Multiplier values, stored in {@code config/xcraft.json}. When MidnightLib is installed it manages the
  * file and adds an in-game config screen; otherwise xCraft reads and writes the file itself.
  * <p>
- * A mob's drops use its own entry in {@link Overrides#MOB} if it has one, else the hostile or passive multiplier
+ * Multipliers are decimals from {@link #MIN} to {@link #MAX} (e.g. 1.5 or 0.5); see MultiplierUtil for how
+ * fractional item counts are rounded. A mob's drops use its own entry in {@link Overrides#MOB} if it has one, else the hostile or passive multiplier
  * if that is set (not 0), else the mobs multiplier. A block's drops use its own entry in {@link Overrides#BLOCK}
  * (any block, not only ores) if it has one, else the ores multiplier for ores.
  */
 public final class XcraftConfig {
-	public static final int MIN = 1;
-	public static final int MAX = 1000;
+	public static final double MIN = 0;
+	public static final double MAX = 1000;
 
 	private static ConfigStore store;
 
@@ -34,37 +36,38 @@ public final class XcraftConfig {
 		warnInvalidEntries();
 	}
 
-	/** The multiplier's current value, clamped to its min..{@link #MAX} (the file can be edited by hand). */
-	public static int get(Multiplier multiplier) {
-		if (store == null) return multiplier.min;
-		return Math.max(multiplier.min, Math.min(MAX, store.get(multiplier)));
+	/** The multiplier's current value, clamped to {@link #MIN}..{@link #MAX} (the file can be edited by hand). */
+	public static double get(Multiplier multiplier) {
+		if (store == null) return multiplier.defaultValue;
+		double value = store.get(multiplier);
+		return Double.isNaN(value) ? multiplier.defaultValue : clamp(value);
 	}
 
-	public static void set(Multiplier multiplier, int value) {
+	public static void set(Multiplier multiplier, double value) {
 		store.set(multiplier, value);
 		store.save();
 	}
 
 	/** The drop multiplier of a mob, by its id (e.g. "minecraft:zombie") and whether it is hostile. */
-	public static int mobMultiplier(String id, boolean hostile) {
-		Integer own = override(Overrides.MOB, id);
+	public static double mobMultiplier(String id, boolean hostile) {
+		Double own = override(Overrides.MOB, id);
 		if (own != null) return own;
-		int category = get(hostile ? Multiplier.HOSTILE : Multiplier.PASSIVE);
+		double category = get(hostile ? Multiplier.HOSTILE : Multiplier.PASSIVE);
 		return category > 0 ? category : get(Multiplier.MOBS);
 	}
 
 	/** The drop multiplier of a block, by its id (e.g. "minecraft:gravel") and whether it is an ore. */
-	public static int blockMultiplier(String id, boolean ore) {
-		Integer own = override(Overrides.BLOCK, id);
+	public static double blockMultiplier(String id, boolean ore) {
+		Double own = override(Overrides.BLOCK, id);
 		if (own != null) return own;
 		return ore ? get(Multiplier.ORES) : 1;
 	}
 
 	/** The override for {@code id}, or null. Ids match ignoring case and the "minecraft:" namespace. */
-	public static Integer override(Overrides list, String id) {
+	public static Double override(Overrides list, String id) {
 		if (id == null) return null;
 		String key = normalize(id);
-		for (Map.Entry<String, Integer> entry : overrides(list).entrySet()) {
+		for (Map.Entry<String, Double> entry : overrides(list).entrySet()) {
 			if (normalize(entry.getKey()).equals(key)) return entry.getValue();
 		}
 		return null;
@@ -74,8 +77,8 @@ public final class XcraftConfig {
 	 * The valid {@code "id=multiplier"} entries of a list, in order, as id -> multiplier (clamped to
 	 * {@link #MIN}..{@link #MAX}). Parsed on every call: the config screen can change the list at any time.
 	 */
-	public static Map<String, Integer> overrides(Overrides list) {
-		Map<String, Integer> out = new LinkedHashMap<>();
+	public static Map<String, Double> overrides(Overrides list) {
+		Map<String, Double> out = new LinkedHashMap<>();
 		if (store == null) return out;
 		for (String entry : new ArrayList<>(store.getList(list))) {
 			if (entry == null) continue;
@@ -83,8 +86,8 @@ public final class XcraftConfig {
 			if (split <= 0) continue;
 			String id = entry.substring(0, split).trim();
 			try {
-				int value = Integer.parseInt(entry.substring(split + 1).trim());
-				if (!id.isEmpty() && value > 0) out.put(id, Math.min(MAX, value));
+				double value = Double.parseDouble(entry.substring(split + 1).trim());
+				if (!id.isEmpty() && value >= MIN) out.put(id, clamp(value));
 			} catch (NumberFormatException ignored) {
 				// not "id=multiplier": ignored, and reported when the config is loaded
 			}
@@ -92,8 +95,8 @@ public final class XcraftConfig {
 		return Collections.unmodifiableMap(out);
 	}
 
-	/** Sets the override for {@code id}; 0 removes it. */
-	public static void setOverride(Overrides list, String id, int value) {
+	/** Sets the override for {@code id} (0 = drops nothing); null removes it. */
+	public static void setOverride(Overrides list, String id, Double value) {
 		String key = normalize(id);
 		List<String> entries = new ArrayList<>();
 		for (String entry : store.getList(list)) {
@@ -101,9 +104,24 @@ public final class XcraftConfig {
 			if (split > 0 && normalize(entry.substring(0, split)).equals(key)) continue;
 			if (entry != null) entries.add(entry);
 		}
-		if (value > 0) entries.add(id.trim() + "=" + value);
+		if (value != null) entries.add(id.trim() + "=" + format(value));
 		store.setList(list, entries);
 		store.save();
+	}
+
+	/** A multiplier as typed: "3" for whole numbers, else "1.5". */
+	public static String format(double value) {
+		if (value == Math.rint(value) && Math.abs(value) < 1e15) return String.valueOf((long) value);
+		return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+	}
+
+	/** "x1.5", or "same as mobs" for a hostile or passive multiplier of 0. */
+	public static String describe(Multiplier multiplier, double value) {
+		return multiplier.inheritsMobs() && value == 0 ? "same as mobs" : "x" + format(value);
+	}
+
+	private static double clamp(double value) {
+		return Math.max(MIN, Math.min(MAX, value));
 	}
 
 	private static String normalize(String id) {
@@ -124,8 +142,8 @@ public final class XcraftConfig {
 		StringBuilder s = new StringBuilder();
 		for (Multiplier m : Multiplier.values()) {
 			if (s.length() > 0) s.append(", ");
-			int value = get(m);
-			s.append(m.commandName).append(value == 0 ? " =mobs" : " x" + value);
+			double value = get(m);
+			s.append(m.commandName).append(m.inheritsMobs() && value == 0 ? " =mobs" : " x" + format(value));
 		}
 		return s.append(", ").append(overrides(Overrides.BLOCK).size()).append(" block and ")
 			.append(overrides(Overrides.MOB).size()).append(" mob overrides").toString();
@@ -139,8 +157,8 @@ public final class XcraftConfig {
 			int total = 0;
 			for (String entry : store.getList(list)) if (entry != null) total++;
 			if (valid < total) {
-				Xcraft.LOGGER.warn("{}: {} entries are not \"id=multiplier\" (multiplier 1-{}) and are ignored",
-					list.key, total - valid, MAX);
+				Xcraft.LOGGER.warn("{}: {} entries are not \"id=multiplier\" (multiplier 0-{}) and are ignored",
+					list.key, total - valid, format(MAX));
 			}
 		}
 	}
