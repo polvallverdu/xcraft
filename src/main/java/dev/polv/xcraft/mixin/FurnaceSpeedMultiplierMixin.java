@@ -1,5 +1,6 @@
 package dev.polv.xcraft.mixin;
 
+import dev.polv.xcraft.MultiplierUtil;
 import dev.polv.xcraft.config.Multiplier;
 import dev.polv.xcraft.config.XcraftConfig;
 import net.minecraft.core.BlockPos;
@@ -42,17 +43,20 @@ public abstract class FurnaceSpeedMultiplierMixin {
 	/**
 	 * Vanilla adds 1 to the cooking progress each tick while smelting. We add the remaining
 	 * {@code multiplier - 1}, stopping one short of the total so vanilla still finishes the item
-	 * (output, recipe XP, hoppers) on the next tick.
+	 * (output, recipe XP, hoppers) on the next tick. Below x1 this is negative and slows smelting down
+	 * (x0 never finishes); a fraction is rounded at random each tick, so the speed averages out.
 	 */
 	@Unique
 	private static void xcraft$boost(AbstractFurnaceBlockEntityAccessor accessor) {
-		int multiplier = XcraftConfig.get(Multiplier.FURNACE);
-		if (multiplier <= 1) return;
+		double multiplier = XcraftConfig.get(Multiplier.FURNACE);
+		if (multiplier == 1) return;
 
 		int progress = accessor.xcraft$getCookingProgress();
 		int total = accessor.xcraft$getCookingTotalTime();
 		if (progress <= 0 || progress >= total - 1 || accessor.xcraft$getLitTime() <= 0) return;
 
-		accessor.xcraft$setCookingProgress(Math.min(progress + multiplier - 1, total - 1));
+		long extra = MultiplierUtil.roundRandomly(multiplier - 1);
+		if (extra == 0) return;
+		accessor.xcraft$setCookingProgress((int) Math.max(0, Math.min(progress + extra, total - 1)));
 	}
 }

@@ -1,5 +1,6 @@
 package dev.polv.xcraft.legacy;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -16,13 +18,14 @@ import java.util.regex.Pattern;
  * {@code config/xcraft.json}, same keys as the main build so the file is interchangeable. Read and written by hand:
  * Minecraft only ships Gson from 1.6, and the file is a flat object of numbers plus two lists of "id=multiplier".
  * <p>
- * A mob's drops use its own entry in mobDropMultipliers if it has one, else the hostile or passive multiplier if
- * that is set (not 0), else the mobs multiplier. A block's drops use its own entry in blockDropMultipliers (any
- * block, not only ores) if it has one, else the ores multiplier for ores.
+ * Multipliers are decimals from 0 to {@link #MAX} (e.g. 1.5). A mob's drops use its own entry in mobDropMultipliers
+ * if it has one, else the hostile or passive multiplier if that is set (not 0), else the mobs multiplier. A block's
+ * drops use its own entry in blockDropMultipliers (any block, not only ores) if it has one, else the ores multiplier
+ * for ores. Fractional results are rounded at random so they average out to the multiplier (see {@link #scale}).
  */
 public final class Config {
-	public static final int MIN = 1;
-	public static final int MAX = 1000;
+	public static final double MIN = 0;
+	public static final double MAX = 1000;
 	/** Command name -> JSON key. */
 	public static final String[][] MULTIPLIERS = {
 		{"ores", "oreDropMultiplier"},
@@ -41,42 +44,49 @@ public final class Config {
 	public static final int BLOCK = 0, MOB = 1;
 
 	/** hostile and passive default to 0: "same as mobs". */
-	private static final int[] VALUES = {1, 1, 0, 0, 1, 1};
+	private static final double[] VALUES = {1, 1, 0, 0, 1, 1};
 	/** Per override list: id as written -> multiplier, in file order. */
-	private static final List<Map<String, Integer>> ENTRIES = new ArrayList<Map<String, Integer>>();
+	private static final List<Map<String, Double>> ENTRIES = new ArrayList<Map<String, Double>>();
 	private static final Pattern STRING = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"");
+	private static final String NUMBER = "(-?\\d+(?:\\.\\d+)?(?:[eE][-+]?\\d+)?)";
+	private static final Random RANDOM = new Random();
 	private static Path path;
 
 	static {
-		for (int i = 0; i < OVERRIDES.length; i++) ENTRIES.add(new LinkedHashMap<String, Integer>());
+		for (int i = 0; i < OVERRIDES.length; i++) ENTRIES.add(new LinkedHashMap<String, Double>());
 	}
 
 	private Config() {
 	}
 
-	public static int ores() {
+	public static double ores() {
 		return get(ORES);
 	}
 
-	public static int mobs() {
+	public static double mobs() {
 		return get(MOBS);
 	}
 
-	public static int xp() {
+	public static double xp() {
 		return get(XP);
 	}
 
-	public static int furnace() {
+	public static double furnace() {
 		return get(FURNACE);
 	}
 
-	/** Lowest value of a multiplier: hostile and passive accept 0 (same as mobs). */
-	public static int min(int index) {
-		return index == HOSTILE || index == PASSIVE ? 0 : MIN;
+	/** Lowest value of a multiplier. */
+	public static double min(int index) {
+		return MIN;
 	}
 
-	public static int get(int index) {
-		return Math.max(min(index), Math.min(MAX, VALUES[index]));
+	/** hostile and passive: 0 means "same as mobs". */
+	public static boolean inheritsMobs(int index) {
+		return index == HOSTILE || index == PASSIVE;
+	}
+
+	public static double get(int index) {
+		return clamp(VALUES[index]);
 	}
 
 	public static int indexOf(String commandName) {
@@ -89,51 +99,88 @@ public final class Config {
 		return -1;
 	}
 
-	public static void set(int index, int value) {
+	public static void set(int index, double value) {
 		VALUES[index] = value;
 		save();
 	}
 
 	/** The drop multiplier of a mob, by its id (any of the game's names for it) and whether it is hostile. */
-	public static int mobMultiplier(String id, boolean hostile) {
-		Integer own = override(MOB, id);
+	public static double mobMultiplier(String id, boolean hostile) {
+		Double own = override(MOB, id);
 		if (own != null) return own;
-		int category = get(hostile ? HOSTILE : PASSIVE);
+		double category = get(hostile ? HOSTILE : PASSIVE);
 		return category > 0 ? category : mobs();
 	}
 
 	/** The drop multiplier of a block, by its ids (e.g. registry name, numeric id), and whether it is an ore. */
-	public static int blockMultiplier(boolean ore, String... ids) {
+	public static double blockMultiplier(boolean ore, String... ids) {
 		for (String id : ids) {
-			Integer own = override(BLOCK, id);
+			Double own = override(BLOCK, id);
 			if (own != null) return own;
 		}
 		return ore ? ores() : 1;
 	}
 
 	/** The override for {@code id}, or null. Ids match ignoring case and the "minecraft:" namespace. */
-	public static Integer override(int list, String id) {
+	public static Double override(int list, String id) {
 		if (id == null) return null;
 		String key = normalize(id);
-		for (Map.Entry<String, Integer> entry : ENTRIES.get(list).entrySet()) {
-			if (normalize(entry.getKey()).equals(key)) return Math.max(MIN, Math.min(MAX, entry.getValue()));
+		for (Map.Entry<String, Double> entry : ENTRIES.get(list).entrySet()) {
+			if (normalize(entry.getKey()).equals(key)) return clamp(entry.getValue());
 		}
 		return null;
 	}
 
-	public static Map<String, Integer> overrides(int list) {
+	public static Map<String, Double> overrides(int list) {
 		return Collections.unmodifiableMap(ENTRIES.get(list));
 	}
 
-	/** Sets the override for {@code id}; 0 removes it. */
-	public static void setOverride(int list, String id, int value) {
-		Map<String, Integer> entries = ENTRIES.get(list);
+	/** Sets the override for {@code id} (0 = drops nothing); null removes it. */
+	public static void setOverride(int list, String id, Double value) {
+		Map<String, Double> entries = ENTRIES.get(list);
 		String key = normalize(id);
 		for (String existing : new ArrayList<String>(entries.keySet())) {
 			if (normalize(existing).equals(key)) entries.remove(existing);
 		}
-		if (value > 0) entries.put(id.trim(), value);
+		if (value != null) entries.put(id.trim(), value);
 		save();
+	}
+
+	/**
+	 * {@code count} items multiplied by {@code multiplier}. A fraction left over adds one more item with that
+	 * chance: 1 item at x1.5 gives 1 or 2 (50/50), so drops average out to the multiplier. Whole multipliers are
+	 * exact.
+	 */
+	public static long scale(long count, double multiplier) {
+		if (multiplier == 1) return count;
+		return Math.max(0, roundRandomly(count * multiplier));
+	}
+
+	/** {@code value} rounded down or up at random, up with a chance equal to its fraction (e.g. 0.3 for 2.3). */
+	public static long roundRandomly(double value) {
+		double floor = Math.floor(value);
+		return (long) floor + (RANDOM.nextDouble() < value - floor ? 1 : 0);
+	}
+
+	/** A multiplier as typed: "3" for whole numbers, else "1.5". */
+	public static String format(double value) {
+		if (value == Math.rint(value) && Math.abs(value) < 1e15) return String.valueOf((long) value);
+		return BigDecimal.valueOf(value).stripTrailingZeros().toPlainString();
+	}
+
+	/** A typed multiplier, or NaN if it is not a number from {@link #MIN} to {@link #MAX}. */
+	public static double parse(String value) {
+		try {
+			double parsed = Double.parseDouble(value.trim());
+			return parsed >= MIN && parsed <= MAX ? parsed : Double.NaN;
+		} catch (RuntimeException e) {
+			return Double.NaN;
+		}
+	}
+
+	/** In {@link #MIN}..{@link #MAX} (the file can be edited by hand). */
+	private static double clamp(double value) {
+		return Math.max(MIN, Math.min(MAX, value));
 	}
 
 	private static String normalize(String id) {
@@ -151,13 +198,13 @@ public final class Config {
 			try {
 				String json = new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
 				for (int i = 0; i < MULTIPLIERS.length; i++) {
-					Matcher value = Pattern.compile("\"" + MULTIPLIERS[i][1] + "\"\\s*:\\s*(-?\\d+)").matcher(json);
-					if (value.find()) VALUES[i] = Integer.parseInt(value.group(1));
+					Matcher value = Pattern.compile("\"" + MULTIPLIERS[i][1] + "\"\\s*:\\s*" + NUMBER).matcher(json);
+					if (value.find()) VALUES[i] = Double.parseDouble(value.group(1));
 				}
 				for (int i = 0; i < OVERRIDES.length; i++) {
 					Matcher list = Pattern.compile("\"" + OVERRIDES[i][1] + "\"\\s*:\\s*\\[([^\\]]*)\\]").matcher(json);
 					if (!list.find()) continue;
-					Map<String, Integer> entries = ENTRIES.get(i);
+					Map<String, Double> entries = ENTRIES.get(i);
 					entries.clear();
 					Matcher entry = STRING.matcher(list.group(1));
 					while (entry.find()) parseEntry(entries, unescape(entry.group(1)));
@@ -190,12 +237,12 @@ public final class Config {
 	}
 
 	/** Adds an "id=multiplier" entry; malformed entries are reported and dropped. */
-	private static void parseEntry(Map<String, Integer> entries, String entry) {
+	private static void parseEntry(Map<String, Double> entries, String entry) {
 		int split = entry.lastIndexOf('=');
 		try {
 			String id = entry.substring(0, split).trim();
-			int value = Integer.parseInt(entry.substring(split + 1).trim());
-			if (id.length() > 0 && value > 0) {
+			double value = Double.parseDouble(entry.substring(split + 1).trim());
+			if (id.length() > 0 && value >= MIN) {
 				entries.put(id, value);
 				return;
 			}
@@ -209,15 +256,15 @@ public final class Config {
 		// Same layout as Gson's pretty printing in the main build
 		StringBuilder json = new StringBuilder("{\n");
 		for (int i = 0; i < MULTIPLIERS.length; i++) {
-			json.append("  \"").append(MULTIPLIERS[i][1]).append("\": ").append(VALUES[i]).append(",\n");
+			json.append("  \"").append(MULTIPLIERS[i][1]).append("\": ").append(format(VALUES[i])).append(",\n");
 		}
 		for (int i = 0; i < OVERRIDES.length; i++) {
 			json.append("  \"").append(OVERRIDES[i][1]).append("\": [");
-			Map<String, Integer> entries = ENTRIES.get(i);
+			Map<String, Double> entries = ENTRIES.get(i);
 			int n = 0;
-			for (Map.Entry<String, Integer> entry : entries.entrySet()) {
+			for (Map.Entry<String, Double> entry : entries.entrySet()) {
 				json.append(n++ == 0 ? "\n" : ",\n").append("    \"")
-					.append((entry.getKey() + "=" + entry.getValue()).replace("\\", "\\\\").replace("\"", "\\\"")).append('"');
+					.append((entry.getKey() + "=" + format(entry.getValue())).replace("\\", "\\\\").replace("\"", "\\\"")).append('"');
 			}
 			json.append(n > 0 ? "\n  ]" : "]").append(i < OVERRIDES.length - 1 ? ",\n" : "\n");
 		}
@@ -230,11 +277,16 @@ public final class Config {
 		}
 	}
 
+	/** "x1.5", or "same as mobs" for a hostile or passive multiplier of 0. */
+	public static String describe(int index, double value) {
+		return inheritsMobs(index) && value == 0 ? "same as mobs" : "x" + format(value);
+	}
+
 	public static String summary() {
 		StringBuilder s = new StringBuilder();
 		for (int i = 0; i < MULTIPLIERS.length; i++) {
 			if (i > 0) s.append(", ");
-			s.append(MULTIPLIERS[i][0]).append(' ').append(get(i) == 0 ? "=mobs" : "x" + get(i));
+			s.append(MULTIPLIERS[i][0]).append(' ').append(inheritsMobs(i) && get(i) == 0 ? "=mobs" : "x" + format(get(i)));
 		}
 		return s.append(", ").append(ENTRIES.get(BLOCK).size()).append(" block and ")
 			.append(ENTRIES.get(MOB).size()).append(" mob overrides").toString();

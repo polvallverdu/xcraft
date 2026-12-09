@@ -1,7 +1,7 @@
 package dev.polv.xcraft.command;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import com.mojang.brigadier.arguments.DoubleArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import dev.polv.xcraft.config.Multiplier;
@@ -21,8 +21,8 @@ import net.minecraft.network.chat.MutableComponent;
 import java.util.Map;
 
 /**
- * {@code /xcraft} shows all multipliers, {@code /xcraft <name> [value]} reads or sets one,
- * {@code /xcraft <block|mob> [<id> [value]]} lists, reads or sets (0 removes) per-id multipliers,
+ * {@code /xcraft} shows all multipliers, {@code /xcraft <name> [value]} reads or sets one (decimals allowed),
+ * {@code /xcraft <block|mob> [<id> [value|remove]]} lists, reads, sets or removes per-id multipliers,
  * {@code /xcraft reload} re-reads the config file. Requires permission level 2 (operators).
  */
 public final class XcraftCommand {
@@ -60,18 +60,18 @@ public final class XcraftCommand {
 		return Commands.literal(m.commandName)
 			.executes(ctx -> {
 				line(ctx.getSource(), m);
-				return XcraftConfig.get(m);
+				return (int) XcraftConfig.get(m);
 			})
-			.then(Commands.argument("value", IntegerArgumentType.integer(m.min, XcraftConfig.MAX)).executes(ctx -> {
-				int value = IntegerArgumentType.getInteger(ctx, "value");
+			.then(Commands.argument("value", DoubleArgumentType.doubleArg(XcraftConfig.MIN, XcraftConfig.MAX)).executes(ctx -> {
+				double value = DoubleArgumentType.getDouble(ctx, "value");
 				XcraftConfig.set(m, value);
 				send(ctx.getSource(), text("Set " + m.commandName + " multiplier to ")
-					.append(text(describe(value)).withStyle(ChatFormatting.AQUA)), true);
-				return value;
+					.append(text(describe(m, value)).withStyle(ChatFormatting.AQUA)), true);
+				return (int) value;
 			}));
 	}
 
-	/** {@code /xcraft block|mob [<id> [value]]}. Ids contain ':', which Brigadier's word arguments reject: the rest of the line is parsed here. */
+	/** {@code /xcraft block|mob [<id> [value|remove]]}. Ids contain ':', which Brigadier's word arguments reject: the rest of the line is parsed here. */
 	private static LiteralArgumentBuilder<CommandSourceStack> overrides(Overrides list) {
 		return Commands.literal(list.commandName)
 			.executes(ctx -> {
@@ -87,47 +87,53 @@ public final class XcraftCommand {
 				String[] args = StringArgumentType.getString(ctx, "id").trim().split("\\s+");
 				String id = args[0];
 				if (args.length == 1) {
-					Integer value = XcraftConfig.override(list, id);
+					Double value = XcraftConfig.override(list, id);
 					send(source, text(" " + list.commandName + " " + id + ": ").withStyle(ChatFormatting.GRAY)
-						.append(value == null ? text("no override").withStyle(ChatFormatting.WHITE) : text("x" + value).withStyle(ChatFormatting.AQUA)), false);
-					return value == null ? 0 : value;
+						.append(value == null ? text("no override").withStyle(ChatFormatting.WHITE) : text("x" + XcraftConfig.format(value)).withStyle(ChatFormatting.AQUA)), false);
+					return value == null ? 0 : (int) (double) value;
 				}
-				int value;
-				try {
-					value = args.length == 2 ? Integer.parseInt(args[1]) : -1;
-				} catch (NumberFormatException e) {
-					value = -1;
+				if (args.length == 2 && args[1].equalsIgnoreCase("remove")) {
+					XcraftConfig.setOverride(list, id, null);
+					send(source, text("Removed the " + list.commandName + " override for " + id), true);
+					return 1;
 				}
-				if (value < 0 || value > XcraftConfig.MAX) {
-					send(source, text("Usage: /xcraft " + list.commandName + " [<id> [0-" + XcraftConfig.MAX + "]] (0 removes the override)")
+				double value = args.length == 2 ? parse(args[1]) : Double.NaN;
+				if (Double.isNaN(value)) {
+					send(source, text("Usage: /xcraft " + list.commandName + " [<id> [0-" + XcraftConfig.format(XcraftConfig.MAX) + "|remove]]")
 						.withStyle(ChatFormatting.RED), false);
 					return 0;
 				}
 				XcraftConfig.setOverride(list, id, value);
-				if (value == 0) {
-					send(source, text("Removed the " + list.commandName + " override for " + id), true);
-				} else {
-					send(source, text("Set " + list.commandName + " " + id + " multiplier to ")
-						.append(text("x" + value).withStyle(ChatFormatting.AQUA)), true);
-				}
-				return value;
+				send(source, text("Set " + list.commandName + " " + id + " multiplier to ")
+					.append(text("x" + XcraftConfig.format(value)).withStyle(ChatFormatting.AQUA)), true);
+				return (int) value;
 			}));
 	}
 
-	private static String describe(int value) {
-		return value == 0 ? "0 (same as mobs)" : "x" + value;
+	private static String describe(Multiplier m, double value) {
+		return m.inheritsMobs() && value == 0 ? "0 (same as mobs)" : XcraftConfig.describe(m, value);
+	}
+
+	/** A typed multiplier, or NaN if it is not a number from {@link XcraftConfig#MIN} to {@link XcraftConfig#MAX}. */
+	private static double parse(String value) {
+		try {
+			double parsed = Double.parseDouble(value);
+			return parsed >= XcraftConfig.MIN && parsed <= XcraftConfig.MAX ? parsed : Double.NaN;
+		} catch (NumberFormatException e) {
+			return Double.NaN;
+		}
 	}
 
 	private static void line(CommandSourceStack source, Multiplier m) {
-		int value = XcraftConfig.get(m);
+		double value = XcraftConfig.get(m);
 		send(source, text(" " + m.commandName + ": ").withStyle(ChatFormatting.GRAY)
-			.append(text(value == 0 ? "same as mobs" : "x" + value).withStyle(value > 1 ? ChatFormatting.AQUA : ChatFormatting.WHITE)), false);
+			.append(text(XcraftConfig.describe(m, value)).withStyle(value != 1 ? ChatFormatting.AQUA : ChatFormatting.WHITE)), false);
 	}
 
 	private static void overrides(CommandSourceStack source, Overrides list) {
 		StringBuilder s = new StringBuilder();
-		for (Map.Entry<String, Integer> entry : XcraftConfig.overrides(list).entrySet()) {
-			s.append(' ').append(entry.getKey()).append(" x").append(entry.getValue());
+		for (Map.Entry<String, Double> entry : XcraftConfig.overrides(list).entrySet()) {
+			s.append(' ').append(entry.getKey()).append(" x").append(XcraftConfig.format(entry.getValue()));
 		}
 		send(source, text(" " + list.commandName + ":").withStyle(ChatFormatting.GRAY)
 			.append(text(s.toString()).withStyle(ChatFormatting.AQUA)), false);

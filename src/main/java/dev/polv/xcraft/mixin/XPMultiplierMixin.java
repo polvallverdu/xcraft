@@ -1,5 +1,6 @@
 package dev.polv.xcraft.mixin;
 
+import dev.polv.xcraft.MultiplierUtil;
 import dev.polv.xcraft.config.Multiplier;
 import dev.polv.xcraft.config.XcraftConfig;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -34,6 +35,7 @@ public abstract class XPMultiplierMixin {
 		*///?}
 	)
 	private int xcraft$multiplyXp(int value) {
-		return (int) Math.min(Integer.MAX_VALUE, (long) value * XcraftConfig.get(Multiplier.XP));
+		// A fraction is rounded at random, so small orbs still average out to the multiplier
+		return (int) Math.min(Integer.MAX_VALUE, MultiplierUtil.scale(value, XcraftConfig.get(Multiplier.XP)));
 	}
 }

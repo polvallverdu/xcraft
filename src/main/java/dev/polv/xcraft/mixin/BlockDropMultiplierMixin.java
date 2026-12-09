@@ -65,8 +65,8 @@ public abstract class BlockDropMultiplierMixin {
 		*///?}
 		boolean ore = xcraft$isOre(state, id);
 		// Its own blockDropMultipliers entry (any block), else the ores multiplier for ores
-		int multiplier = XcraftConfig.blockMultiplier(id, ore);
-		if (multiplier <= 1) return;
+		double multiplier = XcraftConfig.blockMultiplier(id, ore);
+		if (multiplier == 1) return;
 
 		List<ItemStack> drops = cir.getReturnValue();
 		// Silk Touch (or any mod) dropping an ore block itself: don't duplicate the ore.
@@ -79,7 +79,7 @@ public abstract class BlockDropMultiplierMixin {
 			*///?}
 		}
 
-		List<ItemStack> multiplied = new ArrayList<>(drops.size() * multiplier);
+		List<ItemStack> multiplied = new ArrayList<>();
 		for (ItemStack drop : drops) {
 			MultiplierUtil.multiply(drop, multiplier, multiplied::add);
 		}
